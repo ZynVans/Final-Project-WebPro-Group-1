@@ -1,2 +1,34 @@
 <?php
-echo "Lab Loans is running";
+declare(strict_types=1);
+
+use App\Core\{Env, Router};
+
+$root = dirname(__DIR__);
+
+spl_autoload_register(function (string $class) use ($root): void {
+    $prefix = 'App\\';
+    if (str_starts_with($class, $prefix)) {
+        $file = $root . '/src/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+        if (is_file($file)) {
+            require $file;
+        }
+    }
+});
+require $root . '/src/Core/helpers.php';
+
+Env::load($root . '/.env');
+
+session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS'])]);
+session_start();
+
+header('X-Frame-Options: DENY');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: same-origin');
+header("Content-Security-Policy: default-src 'self'");
+
+$router = new Router();
+
+// Route tiap modul didaftarkan di sini
+require $root . '/src/Modules/Auth/routes.php';
+
+$router->dispatch($_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI']);
