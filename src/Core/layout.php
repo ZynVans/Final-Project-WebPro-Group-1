@@ -18,8 +18,11 @@ $flash = pull_flash();
     <?php if ($user): ?>
       <a href="/items">Alat</a>
       <a href="/loans">Peminjaman</a>
-      <?php if (in_array($user['role'], ['staff', 'admin'], true)): ?>
+      <?php if (in_array($user['role'], ['admin_lab', 'staff'], true)): ?>
         <a href="/categories">Kategori</a>
+      <?php endif; ?>
+      <?php if ($user['role'] === 'staff'): ?>
+        <a href="/staff/users">Pengguna</a>
       <?php endif; ?>
       <span class="who"><?= e($user['name']) ?> (<?= e($user['role']) ?>)</span>
       <form method="post" action="/logout" class="inline">

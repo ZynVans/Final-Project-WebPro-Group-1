@@ -8,7 +8,7 @@ CREATE TABLE users (
   name VARCHAR(100) NOT NULL,
   email VARCHAR(150) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
-  role ENUM('mahasiswa','staff','admin') NOT NULL DEFAULT 'mahasiswa',
+  role ENUM('mahasiswa','admin_lab','staff') NOT NULL DEFAULT 'mahasiswa',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
@@ -59,9 +59,10 @@ CREATE TABLE holiday_sync (
 
 -- Seed (password semua akun: password123)
 INSERT INTO users (name, email, password_hash, role) VALUES
- ('Staff Lab',   'staff@lab.test', '$2b$10$j7KmYI9OGqOVddiJeWDO1OuXHjtSeFwZU1Ztsekvau9i1VTs2xiYi', 'staff'),
- ('Mahasiswa 1', 'mhs1@lab.test',  '$2b$10$j7KmYI9OGqOVddiJeWDO1OuXHjtSeFwZU1Ztsekvau9i1VTs2xiYi', 'mahasiswa'),
- ('Mahasiswa 2', 'mhs2@lab.test',  '$2b$10$j7KmYI9OGqOVddiJeWDO1OuXHjtSeFwZU1Ztsekvau9i1VTs2xiYi', 'mahasiswa');
+ ('Staff Utama', 'staff@lab.test',    '$2b$10$j7KmYI9OGqOVddiJeWDO1OuXHjtSeFwZU1Ztsekvau9i1VTs2xiYi', 'staff'),
+ ('Admin Lab',   'adminlab@lab.test', '$2b$10$j7KmYI9OGqOVddiJeWDO1OuXHjtSeFwZU1Ztsekvau9i1VTs2xiYi', 'admin_lab'),
+ ('Mahasiswa 1', 'mhs1@lab.test',     '$2b$10$j7KmYI9OGqOVddiJeWDO1OuXHjtSeFwZU1Ztsekvau9i1VTs2xiYi', 'mahasiswa'),
+ ('Mahasiswa 2', 'mhs2@lab.test',     '$2b$10$j7KmYI9OGqOVddiJeWDO1OuXHjtSeFwZU1Ztsekvau9i1VTs2xiYi', 'mahasiswa');
 
 INSERT INTO categories (name) VALUES ('Elektronika'), ('Jaringan'), ('Pengukuran');
 

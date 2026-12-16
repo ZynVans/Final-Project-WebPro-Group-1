@@ -27,13 +27,14 @@ database/          schema.sql and seed data
 | Secure API | JSON endpoints with token auth and object-level checks |
 | Security hardening | Prepared statements, CSRF tokens, RBAC, rate limiting, audit log, security headers |
 
-User management (register, login, roles: `mahasiswa`, `staff`, `admin`) is shared by all modules.
+User management (register, login, roles: `mahasiswa`, `admin_lab`, `staff`) is shared by all modules. Staff acts as the super admin and can promote a student to `admin_lab` or demote an `admin_lab` back to `mahasiswa`.
 
 ## Getting started
 
 1. Clone the repo.
 2. Copy `.env.example` to `.env` and set your database credentials.
 3. Import `database/schema.sql` (creates the `lab_loans` database with seed data).
+   - For an existing database, run `database/migrations/002_holidays.sql` if needed, then `database/migrations/003_user_management.sql`.
 4. Start the server from the project root:
 
    ```
@@ -46,9 +47,20 @@ Seed accounts (password `password123`):
 
 | Role | Email |
 |---|---|
-| staff | staff@lab.test |
+| staff (super admin) | staff@lab.test |
+| admin lab | adminlab@lab.test |
 | mahasiswa | mhs1@lab.test |
 | mahasiswa | mhs2@lab.test |
+
+## User management
+
+1. Login as `staff@lab.test`.
+2. Open **Pengguna** in the navigation or visit `/staff/users`.
+3. Click **Jadikan Admin Lab** on a student account.
+4. Click **Turunkan ke Mahasiswa** on an admin lab account to revoke the role.
+5. Ask the user to logout and login again after the role changes.
+
+Only `staff` can access this page and its role-change actions.
 
 ## Team
 

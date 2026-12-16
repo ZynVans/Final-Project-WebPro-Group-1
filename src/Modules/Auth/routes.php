@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use App\Core\{Auth, Csrf, View};
+use App\Modules\Auth\UserManager;
 
 /** @var \App\Core\Router $router */
 
@@ -89,6 +90,43 @@ $router->get('/dashboard', function () {
 });
 
 $router->get('/staff', function () {
-    Auth::requireRole('staff', 'admin');
+    Auth::requireRole('staff');
     View::render('Modules/Auth/views/staff', [], 'Area Staff');
+});
+
+$router->get('/staff/users', function () {
+    Auth::requireRole('staff');
+    View::render('Modules/Auth/views/users', [
+        'users' => UserManager::all(),
+    ], 'Manajemen Pengguna');
+});
+
+$router->post('/staff/users/{id}/admin-lab', function (string $id) {
+    Auth::requireRole('staff');
+    Csrf::verify();
+
+    if (!ctype_digit($id) || strlen($id) > 10) {
+        abort(404, '404 Not Found');
+    }
+
+    $error = UserManager::promoteToAdminLab((int) $id);
+    $error
+        ? flash($error, 'error')
+        : flash('Mahasiswa berhasil dijadikan Admin Lab. Minta pengguna logout dan login kembali.');
+    redirect('/staff/users');
+});
+
+$router->post('/staff/users/{id}/mahasiswa', function (string $id) {
+    Auth::requireRole('staff');
+    Csrf::verify();
+
+    if (!ctype_digit($id) || strlen($id) > 10) {
+        abort(404, '404 Not Found');
+    }
+
+    $error = UserManager::demoteToMahasiswa((int) $id);
+    $error
+        ? flash($error, 'error')
+        : flash('Admin Lab berhasil diturunkan menjadi mahasiswa. Minta pengguna logout dan login kembali.');
+    redirect('/staff/users');
 });

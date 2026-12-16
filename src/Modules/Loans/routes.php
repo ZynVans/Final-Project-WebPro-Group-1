@@ -62,7 +62,7 @@ $router->get('/loans', function () {
     View::render('Modules/Loans/views/loans_index', [
         'loans' => LoanRepository::listFor($user, $status),
         'status' => $status,
-        'isStaff' => in_array($user['role'], ['staff', 'admin'], true),
+        'isStaff' => in_array($user['role'], ['admin_lab', 'staff'], true),
         'isStudent' => $user['role'] === 'mahasiswa',
         'today' => (new DateTimeImmutable('today'))->format('Y-m-d'),
     ], 'Peminjaman');
@@ -150,7 +150,7 @@ $router->get('/loans/{id}', function (string $id) {
     }
     $loan = LoanRepository::find((int) $id) ?? abort(404, '404 Not Found');
     $user = Auth::user();
-    $isStaff = in_array($user['role'], ['staff', 'admin'], true);
+    $isStaff = in_array($user['role'], ['admin_lab', 'staff'], true);
     if (!$isStaff && (int) $loan['user_id'] !== (int) $user['id']) {
         abort(403, '403 Forbidden');
     }
@@ -175,7 +175,7 @@ foreach ($loanMessages as $action => $okMessage) {
     $router->post('/loans/{id}/' . $action, function (string $id) use ($action, $okMessage) {
         Auth::requireLogin();
         $user = Auth::user();
-        $isStaff = in_array($user['role'], ['staff', 'admin'], true);
+        $isStaff = in_array($user['role'], ['admin_lab', 'staff'], true);
         if ($action !== 'cancel' && !$isStaff) {
             abort(403, '403 Forbidden');
         }

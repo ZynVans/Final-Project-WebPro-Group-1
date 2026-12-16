@@ -48,7 +48,7 @@ if (!function_exists('inv_id')) {
     }
 }
 
-$staffOnly = static fn () => Auth::requireRole('staff', 'admin');
+$staffOnly = static fn () => Auth::requireRole('admin_lab', 'staff');
 
 /* ---------- ITEMS ---------- */
 
@@ -64,7 +64,7 @@ $router->get('/items', function () {
     View::render('Modules/Inventory/views/items_index', $result + [
         'q' => $q, 'cat' => $cat,
         'categories' => CategoryRepository::all(),
-        'canEdit' => in_array(Auth::user()['role'], ['staff', 'admin'], true),
+        'canEdit' => in_array(Auth::user()['role'], ['admin_lab', 'staff'], true),
     ], 'Katalog Alat');
 });
 

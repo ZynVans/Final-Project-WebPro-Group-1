@@ -66,7 +66,7 @@ final class LoanRepository
         }
     }
 
-    /** Mahasiswa hanya melihat miliknya; staff/admin melihat semua. */
+    /** Mahasiswa hanya melihat miliknya; admin_lab/staff melihat semua. */
     public static function listFor(array $user, ?string $status = null): array
     {
         $sql = 'SELECT l.id, l.status, l.borrow_date, l.due_date, u.name AS user_name,
@@ -75,7 +75,7 @@ final class LoanRepository
         $db = Database::connection();
         $where = [];
         $params = [];
-        if (!in_array($user['role'], ['staff', 'admin'], true)) {
+        if (!in_array($user['role'], ['admin_lab', 'staff'], true)) {
             $where[] = 'l.user_id = ?';
             $params[] = $user['id'];
         }
@@ -116,7 +116,7 @@ final class LoanRepository
      */
     public static function changeStatus(int $loanId, string $action, array $actor): ?string
     {
-        $isStaff = in_array($actor['role'], ['staff', 'admin'], true);
+        $isStaff = in_array($actor['role'], ['admin_lab', 'staff'], true);
         $rules = [
             'approve' => [['pending'], 'approved'],
             'reject'  => [['pending'], 'rejected'],
