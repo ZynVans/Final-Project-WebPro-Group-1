@@ -35,7 +35,10 @@ User management (register, login, roles: `mahasiswa`, `admin_lab`, `staff`) is s
 2. Copy `.env.example` to `.env` and set your database credentials.
 3. Import `database/schema.sql` (creates the `lab_loans` database with seed data).
    - For an existing database, run `database/migrations/002_holidays.sql` if needed, then `database/migrations/003_user_management.sql`.
-4. Start the server from the project root:
+4. For an existing database, apply `database/migrations/004_telegram_notifications.sql` if it was not applied before, then apply `database/migrations/005_email_notifications.sql` to remove the old Telegram field. New installs use the updated `database/schema.sql` and do not need these migrations.
+5. To enable email, create a Resend account, verify a sender domain/address, then set `RESEND_API_KEY`, `MAIL_FROM`, and comma-separated `STAFF_NOTIFICATION_EMAILS` in `.env`. Despite the variable name, include the email addresses of both staff and admin_lab users who should receive new-request alerts; both roles can approve or reject requests. Student email addresses are taken from their existing user accounts. Never commit `.env`.
+6. Schedule due reminders once daily, for example: `0 8 * * * /usr/bin/php /path/to/project/scripts/email_due_reminders.php`
+7. Start the server from the project root:
 
    ```
    php -S localhost:8000 -t public

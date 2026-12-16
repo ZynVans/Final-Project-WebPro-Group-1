@@ -32,6 +32,7 @@ CREATE TABLE loans (
   status ENUM('pending','approved','borrowed','returned','rejected','cancelled') NOT NULL DEFAULT 'pending',
   borrow_date DATE NOT NULL,
   due_date DATE NOT NULL,
+  due_reminder_sent_at DATETIME NULL,
   approved_by INT UNSIGNED NULL,
   FOREIGN KEY (user_id) REFERENCES users(id),
   FOREIGN KEY (approved_by) REFERENCES users(id)

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 use App\Core\{Auth, Csrf, View};
-use App\Modules\Loans\{BusinessCalendar, HolidayService, LoanRepository};
+use App\Modules\Loans\{BusinessCalendar, HolidayService, LoanRepository, EmailNotifier};
 
 /** @var \App\Core\Router $router */
 
@@ -139,6 +139,7 @@ $router->post('/loans', function () {
         loan_render_form($old, [$result['error']], 422);
         return;
     }
+    EmailNotifier::newRequest((int) $result['id']);
     flash('Pengajuan peminjaman berhasil dikirim. Menunggu persetujuan staff.');
     redirect('/loans/' . $result['id']);
 });
@@ -188,6 +189,9 @@ foreach ($loanMessages as $action => $okMessage) {
             abort(403, '403 Forbidden');
         }
         $error = LoanRepository::changeStatus((int) $loan['id'], $action, $user);
+        if (!$error && in_array($action, ['approve', 'reject'], true)) {
+            EmailNotifier::studentStatus((int) $loan['id'], $action === 'approve' ? 'approved' : 'rejected');
+        }
         $error ? flash($error, 'error') : flash($okMessage);
         redirect('/loans/' . $loan['id']);
     });
