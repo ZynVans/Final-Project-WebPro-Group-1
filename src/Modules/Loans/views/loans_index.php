@@ -3,6 +3,14 @@
     <h1>Peminjaman</h1>
     <?php if ($isStudent): ?><a class="btn" href="/loans/create">+ Ajukan Peminjaman</a><?php endif; ?>
   </div>
+  <?php if ($isStaff): ?>
+    <p>
+      <a class="btn btn-sm <?= $status === null ? '' : 'btn-light' ?>" href="/loans">Semua</a>
+      <a class="btn btn-sm <?= $status === 'pending' ? '' : 'btn-light' ?>" href="/loans?status=pending">Menunggu persetujuan</a>
+      <a class="btn btn-sm <?= $status === 'approved' ? '' : 'btn-light' ?>" href="/loans?status=approved">Siap diambil</a>
+      <a class="btn btn-sm <?= $status === 'borrowed' ? '' : 'btn-light' ?>" href="/loans?status=borrowed">Sedang dipinjam</a>
+    </p>
+  <?php endif; ?>
   <table>
     <thead>
       <tr><th>#</th><?php if ($isStaff): ?><th>Peminjam</th><?php endif; ?><th>Tanggal ambil</th><th>Jatuh tempo</th><th>Jumlah alat</th><th>Status</th><th></th></tr>

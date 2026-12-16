@@ -67,25 +67,33 @@ final class LoanRepository
     }
 
     /** Mahasiswa hanya melihat miliknya; staff/admin melihat semua. */
-    public static function listFor(array $user): array
+    public static function listFor(array $user, ?string $status = null): array
     {
         $sql = 'SELECT l.id, l.status, l.borrow_date, l.due_date, u.name AS user_name,
                        (SELECT COALESCE(SUM(qty), 0) FROM loan_items WHERE loan_id = l.id) AS total_qty
                 FROM loans l JOIN users u ON u.id = l.user_id';
         $db = Database::connection();
-        if (in_array($user['role'], ['staff', 'admin'], true)) {
-            return $db->query("$sql ORDER BY l.id DESC LIMIT 100")->fetchAll();
+        $where = [];
+        $params = [];
+        if (!in_array($user['role'], ['staff', 'admin'], true)) {
+            $where[] = 'l.user_id = ?';
+            $params[] = $user['id'];
         }
-        $stmt = $db->prepare("$sql WHERE l.user_id = ? ORDER BY l.id DESC LIMIT 100");
-        $stmt->execute([$user['id']]);
+        if ($status !== null) {
+            $where[] = 'l.status = ?';
+            $params[] = $status;
+        }
+        $w = $where ? 'WHERE ' . implode(' AND ', $where) : '';
+        $stmt = $db->prepare("$sql $w ORDER BY l.id DESC LIMIT 100");
+        $stmt->execute($params);
         return $stmt->fetchAll();
     }
 
     public static function find(int $id): ?array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT l.id, l.user_id, l.status, l.borrow_date, l.due_date, u.name AS user_name
-             FROM loans l JOIN users u ON u.id = l.user_id WHERE l.id = ?'
+            'SELECT l.id, l.user_id, l.status, l.borrow_date, l.due_date, u.name AS user_name, a.name AS approver_name
+             FROM loans l JOIN users u ON u.id = l.user_id LEFT JOIN users a ON a.id = l.approved_by WHERE l.id = ?'
         );
         $stmt->execute([$id]);
         return $stmt->fetch() ?: null;
@@ -94,9 +102,103 @@ final class LoanRepository
     public static function itemsOf(int $loanId): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT i.name, li.qty FROM loan_items li JOIN items i ON i.id = li.item_id WHERE li.loan_id = ? ORDER BY i.name'
+            'SELECT i.name, li.qty, i.available_stock FROM loan_items li JOIN items i ON i.id = li.item_id WHERE li.loan_id = ? ORDER BY i.name'
         );
         $stmt->execute([$loanId]);
         return $stmt->fetchAll();
+    }
+
+    /**
+     * Mengubah status peminjaman dalam satu transaksi dengan row lock.
+     * Stok dipesan saat "approve" dan dikembalikan saat "return" atau "cancel" dari status disetujui.
+     *
+     * @return string|null pesan error, null jika sukses
+     */
+    public static function changeStatus(int $loanId, string $action, array $actor): ?string
+    {
+        $isStaff = in_array($actor['role'], ['staff', 'admin'], true);
+        $rules = [
+            'approve' => [['pending'], 'approved'],
+            'reject'  => [['pending'], 'rejected'],
+            'borrow'  => [['approved'], 'borrowed'],
+            'return'  => [['borrowed'], 'returned'],
+            'cancel'  => [$isStaff ? ['pending', 'approved'] : ['pending'], 'cancelled'],
+        ];
+        if (!isset($rules[$action])) {
+            return 'Aksi tidak dikenal.';
+        }
+        [$from, $to] = $rules[$action];
+
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $stmt = $db->prepare('SELECT id, user_id, status FROM loans WHERE id = ? FOR UPDATE');
+            $stmt->execute([$loanId]);
+            $loan = $stmt->fetch();
+            if (!$loan) {
+                $db->rollBack();
+                return 'Peminjaman tidak ditemukan.';
+            }
+            if (!$isStaff && (int) $loan['user_id'] !== (int) $actor['id']) {
+                $db->rollBack();
+                return 'Kamu tidak berhak mengubah peminjaman ini.';
+            }
+            if (!in_array($loan['status'], $from, true)) {
+                $db->rollBack();
+                return 'Aksi tidak bisa dilakukan: status peminjaman sekarang "' . $loan['status'] . '".';
+            }
+
+            $wasApproved = $loan['status'] === 'approved';
+            $rows = null;
+            if ($action === 'approve' || $action === 'return' || ($action === 'cancel' && $wasApproved)) {
+                // Kunci baris alat (urut id supaya tidak saling deadlock).
+                $q = $db->prepare(
+                    'SELECT li.item_id, li.qty, i.name, i.available_stock
+                     FROM loan_items li JOIN items i ON i.id = li.item_id
+                     WHERE li.loan_id = ? ORDER BY li.item_id FOR UPDATE'
+                );
+                $q->execute([$loanId]);
+                $rows = $q->fetchAll();
+            }
+
+            if ($action === 'approve') {
+                foreach ($rows as $r) {
+                    if ((int) $r['qty'] > (int) $r['available_stock']) {
+                        $db->rollBack();
+                        return 'Stok ' . $r['name'] . ' tidak cukup (diminta ' . $r['qty'] . ', tersedia ' . $r['available_stock'] . ').';
+                    }
+                }
+                $upd = $db->prepare('UPDATE items SET available_stock = available_stock - ? WHERE id = ?');
+                foreach ($rows as $r) {
+                    $upd->execute([$r['qty'], $r['item_id']]);
+                }
+            } elseif ($rows !== null) {
+                $upd = $db->prepare('UPDATE items SET available_stock = LEAST(total_stock, available_stock + ?) WHERE id = ?');
+                foreach ($rows as $r) {
+                    $upd->execute([$r['qty'], $r['item_id']]);
+                }
+            }
+
+            if ($isStaff && in_array($action, ['approve', 'reject'], true)) {
+                $db->prepare('UPDATE loans SET status = ?, approved_by = ? WHERE id = ?')->execute([$to, $actor['id'], $loanId]);
+            } else {
+                $db->prepare('UPDATE loans SET status = ? WHERE id = ?')->execute([$to, $loanId]);
+            }
+            $db->commit();
+            return null;
+        } catch (\PDOException $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            if (in_array($e->errorInfo[1] ?? 0, [1205, 1213], true)) {
+                return 'Terjadi benturan proses di server. Coba lagi.';
+            }
+            throw $e;
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
     }
 }

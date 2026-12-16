@@ -57,8 +57,11 @@ if (!function_exists('loan_post')) {
 $router->get('/loans', function () {
     Auth::requireLogin();
     $user = Auth::user();
+    $status = $_GET['status'] ?? '';
+    $status = is_string($status) && in_array($status, ['pending', 'approved', 'borrowed', 'returned', 'rejected', 'cancelled'], true) ? $status : null;
     View::render('Modules/Loans/views/loans_index', [
-        'loans' => LoanRepository::listFor($user),
+        'loans' => LoanRepository::listFor($user, $status),
+        'status' => $status,
         'isStaff' => in_array($user['role'], ['staff', 'admin'], true),
         'isStudent' => $user['role'] === 'mahasiswa',
         'today' => (new DateTimeImmutable('today'))->format('Y-m-d'),
@@ -153,7 +156,39 @@ $router->get('/loans/{id}', function (string $id) {
     }
     View::render('Modules/Loans/views/loan_show', [
         'loan' => $loan,
+        'isStaff' => $isStaff,
+        'isOwner' => (int) $loan['user_id'] === (int) $user['id'],
         'items' => LoanRepository::itemsOf((int) $loan['id']),
         'today' => (new DateTimeImmutable('today'))->format('Y-m-d'),
     ], 'Detail Peminjaman');
 });
+
+
+$loanMessages = [
+    'approve' => 'Peminjaman disetujui. Stok alat sudah dipesan.',
+    'reject'  => 'Peminjaman ditolak.',
+    'borrow'  => 'Alat ditandai sudah diambil.',
+    'return'  => 'Alat ditandai sudah dikembalikan. Stok bertambah kembali.',
+    'cancel'  => 'Peminjaman dibatalkan.',
+];
+foreach ($loanMessages as $action => $okMessage) {
+    $router->post('/loans/{id}/' . $action, function (string $id) use ($action, $okMessage) {
+        Auth::requireLogin();
+        $user = Auth::user();
+        $isStaff = in_array($user['role'], ['staff', 'admin'], true);
+        if ($action !== 'cancel' && !$isStaff) {
+            abort(403, '403 Forbidden');
+        }
+        Csrf::verify();
+        if (!ctype_digit($id) || strlen($id) > 10) {
+            abort(404, '404 Not Found');
+        }
+        $loan = LoanRepository::find((int) $id) ?? abort(404, '404 Not Found');
+        if (!$isStaff && (int) $loan['user_id'] !== (int) $user['id']) {
+            abort(403, '403 Forbidden');
+        }
+        $error = LoanRepository::changeStatus((int) $loan['id'], $action, $user);
+        $error ? flash($error, 'error') : flash($okMessage);
+        redirect('/loans/' . $loan['id']);
+    });
+}
