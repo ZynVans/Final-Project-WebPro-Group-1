@@ -1,6 +1,7 @@
 <?php
 use App\Core\{Auth, Csrf};
-$user = Auth::user();
+$user  = Auth::user();
+$flash = pull_flash();
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -15,6 +16,11 @@ $user = Auth::user();
   <a class="brand" href="/">Lab Loans</a>
   <nav>
     <?php if ($user): ?>
+      <a href="/items">Alat</a>
+      <a href="/loans">Peminjaman</a>
+      <?php if (in_array($user['role'], ['staff', 'admin'], true)): ?>
+        <a href="/categories">Kategori</a>
+      <?php endif; ?>
       <span class="who"><?= e($user['name']) ?> (<?= e($user['role']) ?>)</span>
       <form method="post" action="/logout" class="inline">
         <?= Csrf::field() ?>
@@ -27,6 +33,7 @@ $user = Auth::user();
   </nav>
 </header>
 <main class="container">
+  <?php if ($flash): ?><div class="alert <?= e($flash['type']) ?>"><?= e($flash['msg']) ?></div><?php endif; ?>
   <?= $content ?>
 </main>
 <footer class="footer">Final Project WebPro - Group 1</footer>

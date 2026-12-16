@@ -13,9 +13,7 @@ $router->get('/login', function () {
     if (Auth::user()) {
         redirect('/dashboard');
     }
-    $flash = $_SESSION['flash'] ?? null;
-    unset($_SESSION['flash']);
-    View::render('Modules/Auth/views/login', ['flash' => $flash], 'Login');
+    View::render('Modules/Auth/views/login', [], 'Login');
 });
 
 $router->post('/login', function () {
@@ -75,7 +73,7 @@ $router->post('/register', function () {
         return;
     }
 
-    $_SESSION['flash'] = 'Registrasi berhasil. Silakan login.';
+    flash('Registrasi berhasil. Silakan login.');
     redirect('/login');
 });
 

@@ -18,6 +18,8 @@ require $root . '/src/Core/helpers.php';
 
 Env::load($root . '/.env');
 
+date_default_timezone_set('Asia/Jakarta');
+
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS'])]);
 session_start();
 
@@ -30,5 +32,7 @@ $router = new Router();
 
 // Route tiap modul didaftarkan di sini
 require $root . '/src/Modules/Auth/routes.php';
+require $root . '/src/Modules/Inventory/routes.php';
+require $root . '/src/Modules/Loans/routes.php';
 
 $router->dispatch($_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI']);

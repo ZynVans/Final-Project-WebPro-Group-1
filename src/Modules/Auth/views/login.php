@@ -1,7 +1,6 @@
 <?php use App\Core\Csrf; ?>
 <div class="card">
   <h1>Login</h1>
-  <?php if (!empty($flash)): ?><div class="alert ok"><?= e($flash) ?></div><?php endif; ?>
   <?php foreach ($errors ?? [] as $err): ?><div class="alert error"><?= e($err) ?></div><?php endforeach; ?>
   <form method="post" action="/login" autocomplete="off">
     <?= Csrf::field() ?>

@@ -1,7 +1,7 @@
 CREATE DATABASE IF NOT EXISTS lab_loans CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE lab_loans;
 
-DROP TABLE IF EXISTS loan_items, loans, items, categories, users;
+DROP TABLE IF EXISTS holiday_sync, holidays, loan_items, loans, items, categories, users;
 
 CREATE TABLE users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -44,6 +44,17 @@ CREATE TABLE loan_items (
   qty INT UNSIGNED NOT NULL,
   FOREIGN KEY (loan_id) REFERENCES loans(id) ON DELETE CASCADE,
   FOREIGN KEY (item_id) REFERENCES items(id)
+) ENGINE=InnoDB;
+
+-- Cache hari libur dari API eksternal (Nager.Date)
+CREATE TABLE holidays (
+  holiday_date DATE NOT NULL PRIMARY KEY,
+  name VARCHAR(150) NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE holiday_sync (
+  year SMALLINT UNSIGNED NOT NULL PRIMARY KEY,
+  synced_at DATETIME NOT NULL
 ) ENGINE=InnoDB;
 
 -- Seed (password semua akun: password123)
