@@ -1,7 +1,7 @@
 CREATE DATABASE IF NOT EXISTS lab_loans CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE lab_loans;
 
-DROP TABLE IF EXISTS holiday_sync, holidays, return_confirmations, loan_items, loans, items, categories, users;
+DROP TABLE IF EXISTS api_rate_limits, api_tokens, holiday_sync, holidays, return_confirmations, loan_items, loans, items, categories, users;
 
 CREATE TABLE users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -10,6 +10,27 @@ CREATE TABLE users (
   password_hash VARCHAR(255) NOT NULL,
   role ENUM('mahasiswa','admin_lab','staff') NOT NULL DEFAULT 'mahasiswa',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE api_tokens (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  label VARCHAR(100) NOT NULL,
+  token_prefix VARCHAR(16) NOT NULL,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  expires_at DATETIME NOT NULL,
+  last_used_at DATETIME NULL,
+  revoked_at DATETIME NULL,
+  INDEX idx_api_tokens_user_active (user_id, revoked_at, expires_at),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE api_rate_limits (
+  user_id INT UNSIGNED PRIMARY KEY,
+  window_started_at DATETIME NOT NULL,
+  request_count INT UNSIGNED NOT NULL DEFAULT 0,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE categories (

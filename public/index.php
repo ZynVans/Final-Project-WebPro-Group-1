@@ -34,5 +34,16 @@ $router = new Router();
 require $root . '/src/Modules/Auth/routes.php';
 require $root . '/src/Modules/Inventory/routes.php';
 require $root . '/src/Modules/Loans/routes.php';
+require $root . '/src/Modules/Inventory/api_routes.php';
+require $root . '/src/Modules/Loans/api_routes.php';
 
-$router->dispatch($_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI']);
+try {
+    $router->dispatch($_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI']);
+} catch (Throwable $e) {
+    $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+    if (str_starts_with($path, '/api/')) {
+        error_log('API error: ' . $e->getMessage());
+        \App\Core\ApiResponse::error('internal_error', 'Terjadi kesalahan internal pada API.', 500);
+    }
+    throw $e;
+}

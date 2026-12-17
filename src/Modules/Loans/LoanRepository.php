@@ -66,6 +66,58 @@ final class LoanRepository
         }
     }
 
+    /** @param array<int,int> $items item_id => qty */
+    public static function updatePending(int $loanId, int $userId, string $borrow, string $due, array $items): array
+    {
+        if (!$items || count($items) > 10) {
+            return ['error' => 'Peminjaman harus memiliki 1 sampai 10 jenis barang.'];
+        }
+
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $stmt = $db->prepare('SELECT user_id, status FROM loans WHERE id = ? FOR UPDATE');
+            $stmt->execute([$loanId]);
+            $loan = $stmt->fetch();
+            if (!$loan || (int) $loan['user_id'] !== $userId) {
+                $db->rollBack();
+                return ['error' => 'Peminjaman tidak ditemukan atau bukan milikmu.'];
+            }
+            if ($loan['status'] !== 'pending') {
+                $db->rollBack();
+                return ['error' => 'Hanya peminjaman pending yang dapat diubah.'];
+            }
+
+            $ids = array_keys($items);
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $stmt = $db->prepare("SELECT id, name, available_stock FROM items WHERE id IN ($placeholders) FOR UPDATE");
+            $stmt->execute($ids);
+            $found = [];
+            foreach ($stmt->fetchAll() as $row) $found[(int) $row['id']] = $row;
+            foreach ($items as $itemId => $qty) {
+                if (!isset($found[$itemId])) {
+                    $db->rollBack();
+                    return ['error' => 'Ada alat yang tidak ditemukan.'];
+                }
+                if ($qty < 1 || $qty > (int) $found[$itemId]['available_stock']) {
+                    $db->rollBack();
+                    return ['error' => 'Jumlah ' . $found[$itemId]['name'] . ' melebihi stok tersedia.'];
+                }
+            }
+
+            $db->prepare('UPDATE loans SET borrow_date = ?, due_date = ? WHERE id = ?')
+               ->execute([$borrow, $due, $loanId]);
+            $db->prepare('DELETE FROM loan_items WHERE loan_id = ?')->execute([$loanId]);
+            $insert = $db->prepare('INSERT INTO loan_items (loan_id, item_id, qty) VALUES (?, ?, ?)');
+            foreach ($items as $itemId => $qty) $insert->execute([$loanId, $itemId, $qty]);
+            $db->commit();
+            return ['id' => $loanId];
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $e;
+        }
+    }
+
     /** Mahasiswa hanya melihat miliknya; admin_lab/staff melihat semua. */
     public static function listFor(array $user, ?string $status = null): array
     {
@@ -203,6 +255,41 @@ final class LoanRepository
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
+            throw $e;
+        }
+    }
+
+    /** @return string|null pesan error, null jika checklist berhasil dihapus/reset */
+    public static function resetReturnChecklist(int $loanId): ?string
+    {
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $stmt = $db->prepare('SELECT status FROM loans WHERE id = ? FOR UPDATE');
+            $stmt->execute([$loanId]);
+            if ($stmt->fetchColumn() !== 'borrowed') {
+                $db->rollBack();
+                return 'Checklist hanya dapat dihapus untuk peminjaman berstatus borrowed.';
+            }
+
+            $stmt = $db->prepare('SELECT COUNT(*) FROM loan_items WHERE loan_id = ?');
+            $stmt->execute([$loanId]);
+            if ((int) $stmt->fetchColumn() === 0) {
+                $db->rollBack();
+                return 'Barang peminjaman tidak ditemukan.';
+            }
+
+            $db->prepare(
+                'UPDATE loan_items SET returned_qty = 0, checked_by = NULL, checked_at = NULL WHERE loan_id = ?'
+            )->execute([$loanId]);
+            $db->prepare(
+                'UPDATE return_confirmations SET invalidated_at = NOW()
+                 WHERE loan_id = ? AND admin_confirmed_at IS NULL AND invalidated_at IS NULL'
+            )->execute([$loanId]);
+            $db->commit();
+            return null;
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
             throw $e;
         }
     }

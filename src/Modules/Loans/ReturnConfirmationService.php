@@ -71,6 +71,16 @@ final class ReturnConfirmationService
         }
     }
 
+    public static function invalidateActive(int $loanId): bool
+    {
+        $stmt = Database::connection()->prepare(
+            'UPDATE return_confirmations SET invalidated_at = NOW()
+             WHERE loan_id = ? AND admin_confirmed_at IS NULL AND invalidated_at IS NULL'
+        );
+        $stmt->execute([$loanId]);
+        return $stmt->rowCount() > 0;
+    }
+
     public static function latestForLoan(int $loanId): ?array
     {
         $stmt = Database::connection()->prepare(
