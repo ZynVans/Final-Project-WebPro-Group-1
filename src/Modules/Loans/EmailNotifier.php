@@ -61,8 +61,12 @@ final class EmailNotifier
         $q->execute([$loanId]);
         $loan = $q->fetch();
         if (!$loan) return;
-        $emails = array_filter(array_map('trim', explode(',', (string) Env::get('STAFF_NOTIFICATION_EMAILS', ''))));
-        foreach (array_unique($emails) as $email) {
+        // Determine recipients from current DB roles so promotions/demotions apply immediately.
+        $recipients = Database::connection()->query(
+            "SELECT email FROM users WHERE role IN ('staff', 'admin_lab')"
+        )->fetchAll();
+        foreach ($recipients as $recipient) {
+            $email = trim((string) $recipient['email']);
             if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 self::send($email, 'Pengajuan peminjaman lab baru #' . $loanId,
                     '<h2>Pengajuan peminjaman baru</h2><p>Ada pengajuan baru yang menunggu persetujuan staff.</p>' . self::details($loan));
