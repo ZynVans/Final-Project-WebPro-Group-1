@@ -54,10 +54,9 @@ Seed accounts (password `password123`):
 
 | Role | Email |
 |---|---|
-| staff (super admin) | staff@lab.test |
-| admin lab | adminlab@lab.test |
-| mahasiswa | mhs1@lab.test |
-| mahasiswa | mhs2@lab.test |
+| staff (super admin) | valiant.atalla22@gmail.com |
+| mahasiswa | valiant.athalla@gmail.com |
+| mahasiswa | amardika906@gmail.com |
 
 ## User management
 
