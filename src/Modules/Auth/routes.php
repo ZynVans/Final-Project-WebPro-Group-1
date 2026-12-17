@@ -30,6 +30,11 @@ $router->post('/login', function () {
         ], 'Login');
         return;
     }
+    $next = $_SESSION['return_confirm_next'] ?? null;
+    unset($_SESSION['return_confirm_next']);
+    if (is_string($next) && str_starts_with($next, '/returns/confirm?token=')) {
+        redirect($next);
+    }
     redirect('/dashboard');
 });
 

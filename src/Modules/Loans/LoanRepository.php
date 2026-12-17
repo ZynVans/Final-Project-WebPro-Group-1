@@ -92,8 +92,13 @@ final class LoanRepository
     public static function find(int $id): ?array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT l.id, l.user_id, l.status, l.borrow_date, l.due_date, u.name AS user_name, a.name AS approver_name
-             FROM loans l JOIN users u ON u.id = l.user_id LEFT JOIN users a ON a.id = l.approved_by WHERE l.id = ?'
+            'SELECT l.id, l.user_id, l.status, l.borrow_date, l.due_date, l.returned_at,
+                    u.name AS user_name, a.name AS approver_name, r.name AS returner_name
+             FROM loans l
+             JOIN users u ON u.id = l.user_id
+             LEFT JOIN users a ON a.id = l.approved_by
+             LEFT JOIN users r ON r.id = l.returned_by
+             WHERE l.id = ?'
         );
         $stmt->execute([$id]);
         return $stmt->fetch() ?: null;
@@ -102,10 +107,104 @@ final class LoanRepository
     public static function itemsOf(int $loanId): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT i.name, li.qty, i.available_stock FROM loan_items li JOIN items i ON i.id = li.item_id WHERE li.loan_id = ? ORDER BY i.name'
+            'SELECT i.id AS item_id, i.name, li.qty, li.returned_qty, li.checked_at,
+                    li.checked_by, u.name AS checked_by_name, i.available_stock
+             FROM loan_items li
+             JOIN items i ON i.id = li.item_id
+             LEFT JOIN users u ON u.id = li.checked_by
+             WHERE li.loan_id = ? ORDER BY i.name'
         );
         $stmt->execute([$loanId]);
         return $stmt->fetchAll();
+    }
+
+    public static function checklistHash(int $loanId): string
+    {
+        $stmt = Database::connection()->prepare(
+            'SELECT item_id, qty, returned_qty, checked_by, checked_at
+             FROM loan_items WHERE loan_id = ? ORDER BY item_id'
+        );
+        $stmt->execute([$loanId]);
+        return self::checklistHashRows($stmt->fetchAll());
+    }
+
+    private static function checklistHashRows(array $rows): string
+    {
+        $data = array_map(static fn (array $row): array => [
+            (int) $row['item_id'],
+            (int) $row['qty'],
+            (int) $row['returned_qty'],
+            (int) $row['checked_by'],
+            (string) $row['checked_at'],
+        ], $rows);
+        return hash('sha256', json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    /** @return string|null pesan error, null jika checklist berhasil disimpan */
+    public static function saveReturnChecklist(int $loanId, int $staffId, array $quantities): ?string
+    {
+        $db = Database::connection();
+        $db->beginTransaction();
+
+        try {
+            $stmt = $db->prepare('SELECT status FROM loans WHERE id = ? FOR UPDATE');
+            $stmt->execute([$loanId]);
+            $status = $stmt->fetchColumn();
+            if ($status !== 'borrowed') {
+                $db->rollBack();
+                return 'Checklist hanya dapat diisi untuk peminjaman yang sedang dipinjam.';
+            }
+
+            $stmt = $db->prepare(
+                'SELECT item_id, qty FROM loan_items WHERE loan_id = ? ORDER BY item_id FOR UPDATE'
+            );
+            $stmt->execute([$loanId]);
+            $rows = $stmt->fetchAll();
+            if (!$rows) {
+                $db->rollBack();
+                return 'Barang peminjaman tidak ditemukan.';
+            }
+
+            $validated = [];
+            foreach ($rows as $row) {
+                $itemId = (int) $row['item_id'];
+                $raw = $quantities[$itemId] ?? null;
+                if ((!is_string($raw) && !is_int($raw)) || !ctype_digit((string) $raw)) {
+                    $db->rollBack();
+                    return 'Semua jumlah barang kembali wajib diisi dengan angka.';
+                }
+
+                $returnedQty = (int) $raw;
+                if ($returnedQty > (int) $row['qty']) {
+                    $db->rollBack();
+                    return 'Jumlah barang kembali tidak boleh melebihi jumlah yang dipinjam.';
+                }
+                $validated[$itemId] = $returnedQty;
+            }
+
+            $update = $db->prepare(
+                'UPDATE loan_items
+                 SET returned_qty = ?, checked_by = ?, checked_at = NOW()
+                 WHERE loan_id = ? AND item_id = ?'
+            );
+            foreach ($validated as $itemId => $returnedQty) {
+                $update->execute([$returnedQty, $staffId, $loanId, $itemId]);
+            }
+
+            // Perubahan checklist membatalkan konfirmasi yang belum diselesaikan.
+            $db->prepare(
+                'UPDATE return_confirmations SET invalidated_at = NOW()
+                 WHERE loan_id = ? AND admin_confirmed_at IS NULL AND invalidated_at IS NULL'
+            )->execute([$loanId]);
+
+            $db->commit();
+            return null;
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**
@@ -153,12 +252,47 @@ final class LoanRepository
             if ($action === 'approve' || $action === 'return' || ($action === 'cancel' && $wasApproved)) {
                 // Kunci baris alat (urut id supaya tidak saling deadlock).
                 $q = $db->prepare(
-                    'SELECT li.item_id, li.qty, i.name, i.available_stock
+                    'SELECT li.item_id, li.qty, li.returned_qty, li.checked_by, li.checked_at, i.name, i.available_stock
                      FROM loan_items li JOIN items i ON i.id = li.item_id
                      WHERE li.loan_id = ? ORDER BY li.item_id FOR UPDATE'
                 );
                 $q->execute([$loanId]);
                 $rows = $q->fetchAll();
+            }
+
+            $returnConfirmation = null;
+            if ($action === 'return') {
+                if (!$rows) {
+                    $db->rollBack();
+                    return 'Barang peminjaman tidak ditemukan.';
+                }
+                foreach ($rows as $r) {
+                    if ($r['checked_at'] === null || (int) $r['returned_qty'] !== (int) $r['qty']) {
+                        $db->rollBack();
+                        return 'Checklist belum lengkap atau jumlah barang kembali belum sesuai.';
+                    }
+                }
+
+                $stmt = $db->prepare(
+                    'SELECT id, student_confirmed_at, admin_confirmed_at, checklist_hash
+                     FROM return_confirmations
+                     WHERE loan_id = ? AND invalidated_at IS NULL
+                     ORDER BY id DESC LIMIT 1 FOR UPDATE'
+                );
+                $stmt->execute([$loanId]);
+                $returnConfirmation = $stmt->fetch();
+                if (!$returnConfirmation || $returnConfirmation['student_confirmed_at'] === null) {
+                    $db->rollBack();
+                    return 'Pengembalian belum dikonfirmasi oleh mahasiswa pemilik peminjaman.';
+                }
+                if ($returnConfirmation['admin_confirmed_at'] !== null) {
+                    $db->rollBack();
+                    return 'Konfirmasi pengembalian ini sudah digunakan.';
+                }
+                if (!hash_equals($returnConfirmation['checklist_hash'], self::checklistHashRows($rows))) {
+                    $db->rollBack();
+                    return 'Checklist berubah setelah konfirmasi mahasiswa. Minta konfirmasi ulang.';
+                }
             }
 
             if ($action === 'approve') {
@@ -181,6 +315,13 @@ final class LoanRepository
 
             if ($isStaff && in_array($action, ['approve', 'reject'], true)) {
                 $db->prepare('UPDATE loans SET status = ?, approved_by = ? WHERE id = ?')->execute([$to, $actor['id'], $loanId]);
+            } elseif ($action === 'return') {
+                $db->prepare(
+                    'UPDATE loans SET status = ?, returned_by = ?, returned_at = NOW() WHERE id = ?'
+                )->execute([$to, $actor['id'], $loanId]);
+                $db->prepare(
+                    'UPDATE return_confirmations SET admin_confirmed_at = NOW(), admin_id = ? WHERE id = ?'
+                )->execute([$actor['id'], (int) $returnConfirmation['id']]);
             } else {
                 $db->prepare('UPDATE loans SET status = ? WHERE id = ?')->execute([$to, $loanId]);
             }

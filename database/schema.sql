@@ -1,7 +1,7 @@
 CREATE DATABASE IF NOT EXISTS lab_loans CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE lab_loans;
 
-DROP TABLE IF EXISTS holiday_sync, holidays, loan_items, loans, items, categories, users;
+DROP TABLE IF EXISTS holiday_sync, holidays, return_confirmations, loan_items, loans, items, categories, users;
 
 CREATE TABLE users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -34,8 +34,14 @@ CREATE TABLE loans (
   due_date DATE NOT NULL,
   due_reminder_sent_at DATETIME NULL,
   approved_by INT UNSIGNED NULL,
+  qr_token_hash CHAR(64) NULL,
+  qr_created_at DATETIME NULL,
+  returned_by INT UNSIGNED NULL,
+  returned_at DATETIME NULL,
+  UNIQUE KEY uq_loans_qr_token_hash (qr_token_hash),
   FOREIGN KEY (user_id) REFERENCES users(id),
-  FOREIGN KEY (approved_by) REFERENCES users(id)
+  FOREIGN KEY (approved_by) REFERENCES users(id),
+  FOREIGN KEY (returned_by) REFERENCES users(id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE loan_items (
@@ -43,8 +49,32 @@ CREATE TABLE loan_items (
   loan_id INT UNSIGNED NOT NULL,
   item_id INT UNSIGNED NOT NULL,
   qty INT UNSIGNED NOT NULL,
+  returned_qty INT UNSIGNED NOT NULL DEFAULT 0,
+  checked_by INT UNSIGNED NULL,
+  checked_at DATETIME NULL,
   FOREIGN KEY (loan_id) REFERENCES loans(id) ON DELETE CASCADE,
-  FOREIGN KEY (item_id) REFERENCES items(id)
+  FOREIGN KEY (item_id) REFERENCES items(id),
+  FOREIGN KEY (checked_by) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE return_confirmations (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  loan_id INT UNSIGNED NOT NULL,
+  student_id INT UNSIGNED NOT NULL,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  checklist_hash CHAR(64) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  student_confirmed_at DATETIME NULL,
+  admin_confirmed_at DATETIME NULL,
+  admin_id INT UNSIGNED NULL,
+  created_by INT UNSIGNED NOT NULL,
+  invalidated_at DATETIME NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_return_confirmations_loan (loan_id),
+  FOREIGN KEY (loan_id) REFERENCES loans(id) ON DELETE CASCADE,
+  FOREIGN KEY (student_id) REFERENCES users(id),
+  FOREIGN KEY (admin_id) REFERENCES users(id),
+  FOREIGN KEY (created_by) REFERENCES users(id)
 ) ENGINE=InnoDB;
 
 -- Cache hari libur dari API eksternal (Nager.Date)
