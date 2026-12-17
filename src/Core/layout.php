@@ -20,7 +20,6 @@ $flash = pull_flash();
       <a href="/loans">Peminjaman</a>
       <?php if (in_array($user['role'], ['admin_lab', 'staff'], true)): ?>
         <a href="/categories">Kategori</a>
-        <a href="/loans/scan">Scan QR</a>
       <?php endif; ?>
       <?php if ($user['role'] === 'staff'): ?>
         <a href="/staff/users">Pengguna</a>

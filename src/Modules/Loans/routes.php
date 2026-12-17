@@ -157,59 +157,6 @@ $router->post('/loans', function () {
     redirect('/loans/' . $result['id']);
 });
 
-$router->get('/loans/scan', function () {
-    Auth::requireRole('admin_lab', 'staff');
-    View::render('Modules/Loans/views/scan', [
-        'errors' => [],
-        'oldCode' => '',
-    ], 'Scan QR Peminjaman');
-});
-
-$router->post('/loans/scan', function () {
-    Auth::requireRole('admin_lab', 'staff');
-    Csrf::verify();
-
-    $code = loan_post('code');
-    $result = QrService::resolve($code);
-    if ($result['error'] !== null) {
-        http_response_code(422);
-        View::render('Modules/Loans/views/scan', [
-            'errors' => [$result['error']],
-            'oldCode' => $code,
-        ], 'Scan QR Peminjaman');
-        return;
-    }
-
-    redirect('/loans/' . $result['loan']['id']);
-});
-
-$router->get('/loans/{id}/qr', function (string $id) {
-    Auth::requireLogin();
-    if (!ctype_digit($id) || strlen($id) > 10) {
-        abort(404, '404 Not Found');
-    }
-
-    $loan = LoanRepository::find((int) $id) ?? abort(404, '404 Not Found');
-    $user = Auth::user();
-    $isStaff = in_array($user['role'], ['admin_lab', 'staff'], true);
-    if (!$isStaff && (int) $loan['user_id'] !== (int) $user['id']) {
-        abort(403, '403 Forbidden');
-    }
-    if (!in_array($loan['status'], ['approved', 'borrowed'], true)) {
-        abort(404, 'QR belum tersedia.');
-    }
-
-    $path = QrService::imagePathForLoan((int) $id);
-    if ($path === null) {
-        abort(404, 'QR belum tersedia.');
-    }
-
-    header('Content-Type: image/png');
-    header('Content-Length: ' . filesize($path));
-    header('Cache-Control: private, no-store');
-    readfile($path);
-});
-
 $router->post('/loans/{id}/return-confirm', function (string $id) {
     Auth::requireRole('admin_lab', 'staff');
     Csrf::verify();
@@ -347,13 +294,6 @@ $router->get('/loans/{id}', function (string $id) {
         abort(403, '403 Forbidden');
     }
 
-    $qrError = null;
-    $hasQr = false;
-    if (in_array($loan['status'], ['approved', 'borrowed'], true)) {
-        $qrError = QrService::ensureForLoan((int) $loan['id']);
-        $hasQr = QrService::imagePathForLoan((int) $loan['id']) !== null;
-    }
-
     $items = LoanRepository::itemsOf((int) $loan['id']);
     $returnReady = $isStaff && $loan['status'] === 'borrowed' && loan_return_ready($items);
     $returnConfirmation = ReturnConfirmationService::latestForLoan((int) $loan['id']);
@@ -364,9 +304,6 @@ $router->get('/loans/{id}', function (string $id) {
         'isOwner' => (int) $loan['user_id'] === (int) $user['id'],
         'items' => $items,
         'today' => (new DateTimeImmutable('today'))->format('Y-m-d'),
-        'hasQr' => $hasQr,
-        'qrError' => $qrError,
-        'loanCode' => QrService::manualCode((int) $loan['id']),
         'returnReady' => $returnReady,
         'returnConfirmation' => $returnConfirmation,
     ], 'Detail Peminjaman');
@@ -433,12 +370,6 @@ foreach ($loanMessages as $action => $okMessage) {
         $error = LoanRepository::changeStatus((int) $loan['id'], $action, $user);
         if ($error === null && in_array($action, ['approve', 'reject'], true)) {
             EmailNotifier::studentStatus((int) $loan['id'], $action === 'approve' ? 'approved' : 'rejected');
-        }
-        if ($error === null && $action === 'approve') {
-            $qrError = QrService::ensureForLoan((int) $loan['id']);
-            if ($qrError !== null) {
-                $okMessage .= ' QR belum tersedia; kode manual tetap dapat digunakan.';
-            }
         }
         $error ? flash($error, 'error') : flash($okMessage);
         redirect('/loans/' . $loan['id']);

@@ -67,15 +67,13 @@ Seed accounts (password `password123`):
 
 Only `staff` can access this page and its role-change actions.
 
-## QR peminjaman
+## QR konfirmasi pengembalian
 
-- QR dibuat melalui external QR API setelah peminjaman disetujui; email approval juga dikirim melalui Resend jika dikonfigurasi.
-- Mahasiswa dapat membuka QR dari detail peminjaman berstatus `approved` atau `borrowed`.
-- Admin Lab/Staff membuka `/loans/scan` untuk memindai dengan webcam atau memasukkan kode manual seperti `LL-00045`.
-- Hasil scan hanya membuka detail peminjaman; perubahan status tetap memerlukan konfirmasi dan CSRF.
-- Jika QR API tidak dapat dihubungi, approval dan email tetap berjalan serta kode manual tetap dapat digunakan.
-- Gambar QR disimpan sebagai cache di `storage/qr/` dan disajikan melalui route yang memeriksa pemilik atau role Admin Lab/Staff.
-- Kamera browser memerlukan izin pengguna dan dijalankan melalui `localhost` atau HTTPS.
+- QR hanya dibuat oleh Admin Lab/Staff setelah checklist pengembalian lengkap; QR ditampilkan pada halaman admin, bukan di halaman mahasiswa.
+- Mahasiswa pemilik pinjaman memindai QR yang ditampilkan admin menggunakan kamera HP, login jika diminta, memeriksa daftar barang, lalu menyetujui pengembalian.
+- Setelah mahasiswa setuju, Admin Lab/Staff menyelesaikan pengembalian dari detail peminjaman. Stok baru diperbarui pada langkah akhir.
+- QR bersifat satu kali dan kedaluwarsa; checklist yang berubah membatalkan sesi konfirmasi aktif.
+- Untuk scan dari HP, `APP_URL` di `.env` harus menggunakan URL HTTPS yang dapat diakses HP (misalnya URL ngrok aktif), bukan `localhost`.
 
 ## Checklist pengembalian
 

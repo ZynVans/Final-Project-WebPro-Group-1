@@ -36,18 +36,6 @@ $st = $loan['status'];
     </tbody>
   </table>
 
-  <?php if (in_array($st, ['approved', 'borrowed'], true)): ?>
-    <hr>
-    <h2>QR Peminjaman</h2>
-    <p>Kode manual: <strong><?= e($loanCode) ?></strong></p>
-    <?php if ($hasQr): ?>
-      <img class="qr-image" src="/loans/<?= (int) $loan['id'] ?>/qr" alt="QR peminjaman <?= (int) $loan['id'] ?>" width="320" height="320">
-      <p><a class="btn btn-sm btn-light" href="/loans/<?= (int) $loan['id'] ?>/qr" target="_blank" rel="noopener">Buka QR</a></p>
-    <?php else: ?>
-      <div class="note"><?= e($qrError ?? 'QR belum tersedia. Kode manual tetap dapat digunakan.') ?></div>
-    <?php endif; ?>
-  <?php endif; ?>
-
   <?php if ($isStaff && $st === 'borrowed'): ?>
     <hr>
     <h2>Checklist Pengembalian</h2>
